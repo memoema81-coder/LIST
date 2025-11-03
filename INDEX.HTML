@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple To Do List</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Using Inter font as requested in global instructions */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f9fb;
+        }
+
+        .task-item {
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .task-item.completed .task-text {
+            text-decoration: line-through;
+            color: #9ca3af; /* Gray text for completed tasks */
+        }
+
+        .shadow-primary {
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.1), 0 2px 4px -2px rgba(59, 130, 246, 0.1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Container Card -->
+    <div id="main-container" class="w-full max-w-xl bg-white p-6 md:p-8 rounded-2xl shadow-2xl">
+        
+        <!-- HEADER -->
+        <header class="mb-8">
+            <h1 class="text-4xl font-extrabold text-gray-800 text-center tracking-tight">
+                To Do List
+            </h1>
+        </header>
+
+        <!-- Task Input and Add Button -->
+        <div class="flex flex-col sm:flex-row gap-3 mb-8">
+            <input type="text" id="task-input" placeholder="What needs to be done?"
+                   class="flex-grow p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-700"
+                   aria-label="New task description" maxlength="100">
+            <button id="add-task-btn"
+                    class="w-full sm:w-auto px-6 py-3 bg-blue-600 text-white font-semibold rounded-xl hover:bg-blue-700 transition duration-150 shadow-primary">
+                Add Task
+            </button>
+        </div>
+
+        <!-- To-Do List -->
+        <ul id="task-list" class="space-y-3">
+            <!-- Tasks will be inserted here by JavaScript -->
+        </ul>
+
+        <!-- Message Box for user feedback -->
+        <div id="message-box" class="fixed bottom-4 right-4 p-3 bg-green-500 text-white rounded-lg shadow-lg opacity-0 transition duration-300 pointer-events-none"></div>
+
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        const taskInput = document.getElementById('task-input');
+        const addTaskBtn = document.getElementById('add-task-btn');
+        const taskList = document.getElementById('task-list');
+        const messageBox = document.getElementById('message-box');
+        const STORAGE_KEY = 'todoListTasks';
+
+        /**
+         * Utility function to display non-intrusive messages.
+         */
+        function showMessage(message, type = 'success') {
+            messageBox.textContent = message;
+            
+            messageBox.className = `fixed bottom-4 right-4 p-3 rounded-lg shadow-lg opacity-100 transition duration-300`;
+            
+            // Apply color based on type
+            if (type === 'success') {
+                messageBox.classList.add('bg-green-500');
+            } else if (type === 'error') {
+                messageBox.classList.add('bg-red-500');
+            } else {
+                messageBox.classList.add('bg-blue-500');
+            }
+
+            // Hide after 2 seconds
+            setTimeout(() => {
+                messageBox.classList.remove('opacity-100');
+                messageBox.classList.add('opacity-0');
+            }, 2000);
+        }
+
+        /**
+         * Loads tasks from localStorage.
+         * @returns {Array<Object>}
+         */
+        function loadTasks() {
+            try {
+                const tasksJson = localStorage.getItem(STORAGE_KEY);
+                return tasksJson ? JSON.parse(tasksJson) : [];
+            } catch (e) {
+                console.error("Error loading tasks from localStorage:", e);
+                return [];
+            }
+        }
+
+        /**
+         * Saves tasks to localStorage.
+         * @param {Array<Object>} tasks
+         */
+        function saveTasks(tasks) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+            } catch (e) {
+                console.error("Error saving tasks to localStorage:", e);
+                showMessage("Could not save task data.", 'error');
+            }
+        }
+
+        /**
+         * Renders the current list of tasks to the DOM.
+         * @param {Array<Object>} tasks
+         */
+        function renderTasks(tasks) {
+            taskList.innerHTML = ''; // Clear existing list
+            
+            if (tasks.length === 0) {
+                taskList.innerHTML = '<li class="text-center text-gray-500 p-4 border border-dashed border-gray-300 rounded-xl">Nothing on the list! Time to add a task.</li>';
+                return;
+            }
+
+            tasks.forEach((task, index) => {
+                const li = document.createElement('li');
+                li.className = `task-item flex items-center justify-between p-4 rounded-xl shadow-sm border ${task.completed ? 'completed bg-gray-50 border-gray-200' : 'bg-white border-gray-300 hover:bg-blue-50'}`;
+                li.dataset.id = index;
+                
+                li.innerHTML = `
+                    <div class="flex items-center space-x-3 flex-grow min-w-0">
+                        <!-- Checkbox (Toggles completion) -->
+                        <input type="checkbox" ${task.completed ? 'checked' : ''} data-action="toggle"
+                               class="h-5 w-5 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500 cursor-pointer">
+                        
+                        <!-- Task Text -->
+                        <span class="task-text flex-grow text-gray-800 break-words pr-2">${task.text}</span>
+                    </div>
+
+                    <!-- Delete Button -->
+                    <button data-action="delete"
+                            class="p-2 ml-2 text-gray-400 rounded-full hover:bg-red-100 hover:text-red-600 transition duration-150"
+                            title="Delete task">
+                        <!-- Trash icon SVG -->
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash-2">
+                            <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                        </svg>
+                    </button>
+                `;
+                taskList.appendChild(li);
+            });
+        }
+
+        /**
+         * Event listener for adding a new task.
+         */
+        function handleAddTask() {
+            const text = taskInput.value.trim();
+            if (text === "") {
+                showMessage("Please enter a task description.", 'info');
+                return;
+            }
+
+            const tasks = loadTasks();
+            tasks.push({ text: text, completed: false });
+            saveTasks(tasks);
+            renderTasks(tasks);
+
+            taskInput.value = ''; // Clear input
+            showMessage("Task added successfully!", 'success');
+        }
+
+        /**
+         * Event listener for handling task clicks (toggle/delete).
+         * @param {Event} e
+         */
+        function handleTaskClick(e) {
+            const taskElement = e.target.closest('li[data-id]');
+            if (!taskElement) return;
+
+            const index = parseInt(taskElement.dataset.id);
+            let tasks = loadTasks();
+
+            const target = e.target.closest('[data-action]');
+            if (!target) return;
+
+            const action = target.dataset.action;
+
+            if (action === 'toggle') {
+                tasks[index].completed = !tasks[index].completed;
+                saveTasks(tasks);
+                renderTasks(tasks);
+                showMessage(tasks[index].completed ? "Task completed!" : "Task marked incomplete.", 'info');
+            } else if (action === 'delete') {
+                // Remove 1 element at the specified index
+                tasks.splice(index, 1); 
+                saveTasks(tasks);
+                renderTasks(tasks);
+                showMessage("Task deleted.", 'error');
+            }
+        }
+
+        // --- Event Listeners ---
+        addTaskBtn.addEventListener('click', handleAddTask);
+        taskInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                handleAddTask();
+            }
+        });
+        taskList.addEventListener('click', handleTaskClick);
+
+        // --- Initialize ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderTasks(loadTasks());
+        });
+
+    </script>
+</body>
+</html>
